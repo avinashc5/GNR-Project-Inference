@@ -110,16 +110,16 @@ def predict_single(model, processor, image: Image.Image) -> str:
 
 
 def get_image_names(test_dir: Path):
-    for csv_name in ["test.csv", "questions.csv", "data.csv"]:
-        csv_path = test_dir / csv_name
-        if csv_path.exists():
-            df = pd.read_csv(csv_path)
-            if "image_name" in df.columns:
-                return df["image_name"].tolist()
+    csv_path = test_dir / "test.csv"
+    if csv_path.exists():
+        df = pd.read_csv(csv_path)
+        if "image_name" in df.columns:
+            return df["image_name"].tolist()
 
-    # fallback: scan for images
+    # fallback: scan images/ subdirectory
+    image_dir = test_dir / "images"
     exts = {".png", ".jpg", ".jpeg"}
-    return sorted(p.stem for p in test_dir.iterdir() if p.suffix.lower() in exts)
+    return sorted(p.stem for p in image_dir.iterdir() if p.suffix.lower() in exts)
 
 
 def main():
@@ -134,15 +134,19 @@ def main():
     print(f"Loading model from {MODEL_DIR} ...")
     model, processor = load_model()
 
+    image_dir = test_dir / "images"
+    if not image_dir.exists():
+        sys.exit(f"ERROR: images directory does not exist: {image_dir}")
+
     image_names = get_image_names(test_dir)
-    print(f"Found {len(image_names)} images in {test_dir}")
+    print(f"Found {len(image_names)} images in {image_dir}")
 
     out_path = SCRIPT_DIR / "submission.csv"
     with open(out_path, "w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=["id", "image_name", "option"])
         writer.writeheader()
         for i, image_name in enumerate(tqdm(image_names, desc="Inference"), 1):
-            image = load_image(test_dir, image_name)
+            image = load_image(image_dir, image_name)
             letter = predict_single(model, processor, image)
             writer.writerow({"id": image_name, "image_name": image_name, "option": LETTER_TO_OPTION[letter]})
             f.flush()
